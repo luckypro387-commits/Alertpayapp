@@ -7,6 +7,16 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { Platform } from "react-native";
+
+import {
+  registerNotificationCategories,
+  showForegroundNotification,
+  showSmsNotification,
+  startBackgroundService,
+  stopBackgroundService,
+  updateForegroundNotification,
+} from "@/services/foregroundService";
 
 export interface SmsMessage {
   id: string;
@@ -29,12 +39,15 @@ interface AppContextType {
   settings: AppSettings;
   messages: SmsMessage[];
   permissionsGranted: boolean;
+  isLoading: boolean;
   isMonitoringActive: boolean;
   updateSettings: (patch: Partial<AppSettings>) => void;
-  addMessage: (msg: Omit<SmsMessage, "id" | "timestamp" | "isRead">) => void;
+  addMessage: (
+    msg: Omit<SmsMessage, "id" | "timestamp" | "isRead">,
+  ) => SmsMessage;
   markAllRead: () => void;
   clearMessages: () => void;
-  setPermissionsGranted: (val: boolean) => void;
+  setPermissionsGranted: (val: boolean) => Promise<void>;
   toggleMonitoring: () => void;
   speakMessage: (msg: SmsMessage) => void;
   isSpeaking: boolean;
@@ -58,51 +71,58 @@ const STORAGE_KEYS = {
 };
 
 function detectOtp(body: string): boolean {
-  const otpPatterns = [
-    /\b\d{4,8}\b/,
-    /otp/i,
-    /one.?time/i,
-    /verification/i,
-    /code is/i,
-    /pin:/i,
-  ];
-  return otpPatterns.some((p) => p.test(body));
+  return /\b\d{4,8}\b/.test(body) ||
+    /otp|one.?time|verification|code is|pin:/i.test(body);
+}
+
+function serializeMessages(msgs: SmsMessage[]) {
+  return msgs.map((m) => ({ ...m, timestamp: m.timestamp.toISOString() }));
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<AppSettings>(defaultSettings);
   const [messages, setMessages] = useState<SmsMessage[]>([]);
   const [permissionsGranted, setPermissionsGrantedState] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const speakQueueRef = useRef<SmsMessage[]>([]);
   const speakingRef = useRef(false);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
 
+  // Load persisted data
   useEffect(() => {
-    loadPersistedData();
+    (async () => {
+      try {
+        const [settingsStr, messagesStr, permStr] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEYS.settings),
+          AsyncStorage.getItem(STORAGE_KEYS.messages),
+          AsyncStorage.getItem(STORAGE_KEYS.permissions),
+        ]);
+        if (settingsStr) setSettings({ ...defaultSettings, ...JSON.parse(settingsStr) });
+        if (messagesStr) {
+          const parsed = JSON.parse(messagesStr) as Array<SmsMessage & { timestamp: string }>;
+          setMessages(parsed.map((m) => ({ ...m, timestamp: new Date(m.timestamp) })));
+        }
+        if (permStr) setPermissionsGrantedState(JSON.parse(permStr));
+      } catch {}
+      setIsLoading(false);
+    })();
   }, []);
 
-  async function loadPersistedData() {
-    try {
-      const [settingsStr, messagesStr, permStr] = await Promise.all([
-        AsyncStorage.getItem(STORAGE_KEYS.settings),
-        AsyncStorage.getItem(STORAGE_KEYS.messages),
-        AsyncStorage.getItem(STORAGE_KEYS.permissions),
-      ]);
-      if (settingsStr) {
-        setSettings({ ...defaultSettings, ...JSON.parse(settingsStr) });
+  // Start/stop foreground service when monitoring toggle changes
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    if (permissionsGranted) {
+      if (settings.monitoringActive) {
+        registerNotificationCategories();
+        startBackgroundService();
+        showForegroundNotification(messages.filter((m) => !m.isRead).length);
+      } else {
+        stopBackgroundService();
       }
-      if (messagesStr) {
-        const parsed = JSON.parse(messagesStr) as SmsMessage[];
-        setMessages(
-          parsed.map((m) => ({ ...m, timestamp: new Date(m.timestamp) })),
-        );
-      }
-      if (permStr) {
-        setPermissionsGrantedState(JSON.parse(permStr));
-      }
-    } catch (e) {
     }
-  }
+  }, [settings.monitoringActive, permissionsGranted]);
 
   const updateSettings = useCallback(async (patch: Partial<AppSettings>) => {
     setSettings((prev) => {
@@ -115,14 +135,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setPermissionsGranted = useCallback(async (val: boolean) => {
     setPermissionsGrantedState(val);
     await AsyncStorage.setItem(STORAGE_KEYS.permissions, JSON.stringify(val));
+    if (val && Platform.OS !== "web") {
+      await registerNotificationCategories();
+      await startBackgroundService();
+      await showForegroundNotification(0);
+    }
   }, []);
 
   const toggleMonitoring = useCallback(() => {
-    updateSettings({ monitoringActive: !settings.monitoringActive });
-  }, [settings.monitoringActive, updateSettings]);
+    updateSettings({ monitoringActive: !settingsRef.current.monitoringActive });
+  }, [updateSettings]);
 
   const addMessage = useCallback(
-    (msg: Omit<SmsMessage, "id" | "timestamp" | "isRead">) => {
+    (msg: Omit<SmsMessage, "id" | "timestamp" | "isRead">): SmsMessage => {
       const newMsg: SmsMessage = {
         ...msg,
         id: Date.now().toString() + Math.random().toString(36).substring(2, 9),
@@ -132,12 +157,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
       setMessages((prev) => {
         const next = [newMsg, ...prev].slice(0, 50);
-        AsyncStorage.setItem(
-          STORAGE_KEYS.messages,
-          JSON.stringify(next.map((m) => ({ ...m, timestamp: m.timestamp.toISOString() }))),
-        );
+        const unread = next.filter((m) => !m.isRead).length;
+        AsyncStorage.setItem(STORAGE_KEYS.messages, JSON.stringify(serializeMessages(next)));
+        // Update the persistent foreground notification with unread count
+        if (Platform.OS !== "web" && settingsRef.current.monitoringActive) {
+          const body = newMsg.isOtp
+            ? `OTP from ${newMsg.sender} · ${unread} unread`
+            : `Message from ${newMsg.sender} · ${unread} unread`;
+          updateForegroundNotification(body, unread);
+        }
         return next;
       });
+      // Show a per-message notification
+      if (Platform.OS !== "web" && settingsRef.current.monitoringActive) {
+        showSmsNotification(newMsg.sender, newMsg.body, newMsg.id);
+      }
       return newMsg;
     },
     [],
@@ -146,10 +180,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const markAllRead = useCallback(() => {
     setMessages((prev) => {
       const next = prev.map((m) => ({ ...m, isRead: true }));
-      AsyncStorage.setItem(
-        STORAGE_KEYS.messages,
-        JSON.stringify(next.map((m) => ({ ...m, timestamp: m.timestamp.toISOString() }))),
-      );
+      AsyncStorage.setItem(STORAGE_KEYS.messages, JSON.stringify(serializeMessages(next)));
+      if (Platform.OS !== "web") {
+        showForegroundNotification(0);
+      }
       return next;
     });
   }, []);
@@ -157,43 +191,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const clearMessages = useCallback(() => {
     setMessages([]);
     AsyncStorage.removeItem(STORAGE_KEYS.messages);
+    if (Platform.OS !== "web") {
+      showForegroundNotification(0);
+    }
   }, []);
 
   const processSpeak = useCallback(async () => {
     if (speakingRef.current || speakQueueRef.current.length === 0) return;
     speakingRef.current = true;
     setIsSpeaking(true);
-
     const msg = speakQueueRef.current.shift()!;
     const text = msg.isOtp
       ? `Alert Pay. OTP from ${msg.sender}. ${msg.body}`
       : `New message from ${msg.sender}. ${msg.body}`;
-
     try {
       const Speech = await import("expo-speech");
       await new Promise<void>((resolve) => {
         Speech.speak(text, {
           language: "en-US",
-          rate: settings.speechRate,
-          onDone: () => resolve(),
+          rate: settingsRef.current.speechRate,
+          onDone: resolve,
           onError: () => resolve(),
         });
       });
-    } catch (e) {
-    }
-
+    } catch {}
     speakingRef.current = false;
     setIsSpeaking(false);
     processSpeak();
-  }, [settings.speechRate]);
+  }, []);
 
   const speakMessage = useCallback(
     (msg: SmsMessage) => {
-      if (!settings.ttsEnabled) return;
+      if (!settingsRef.current.ttsEnabled) return;
       speakQueueRef.current.push(msg);
       processSpeak();
     },
-    [settings.ttsEnabled, processSpeak],
+    [processSpeak],
   );
 
   const unreadCount = messages.filter((m) => !m.isRead).length;
@@ -204,6 +237,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         settings,
         messages,
         permissionsGranted,
+        isLoading,
         isMonitoringActive: settings.monitoringActive,
         updateSettings,
         addMessage,

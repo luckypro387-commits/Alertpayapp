@@ -14,7 +14,10 @@
       "backgroundColor": "#050D1A"
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSUserNotificationUsageDescription": "AlertPay uses notifications to alert you of incoming SMS messages and keep monitoring active."
+      }
     },
     "android": {
       "permissions": [
@@ -23,7 +26,11 @@
         "READ_PHONE_STATE",
         "RECEIVE_BOOT_COMPLETED",
         "FOREGROUND_SERVICE",
-        "POST_NOTIFICATIONS"
+        "FOREGROUND_SERVICE_DATA_SYNC",
+        "POST_NOTIFICATIONS",
+        "VIBRATE",
+        "USE_EXACT_ALARM",
+        "SCHEDULE_EXACT_ALARM"
       ]
     },
     "web": {
@@ -37,7 +44,16 @@
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon.png",
+          "color": "#2563EB",
+          "defaultChannel": "alertpay_sms",
+          "sounds": []
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

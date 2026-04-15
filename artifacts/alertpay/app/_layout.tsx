@@ -6,7 +6,7 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { router, Stack, useSegments } from "expo-router";
+import { Slot, router } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -21,24 +21,19 @@ SplashScreen.preventAutoHideAsync();
 const queryClient = new QueryClient();
 
 function RootNavigator() {
-  const { permissionsGranted } = useApp();
-  const segments = useSegments();
+  const { permissionsGranted, isLoading } = useApp();
 
   useEffect(() => {
-    const inOnboarding = segments[0] === "onboarding";
-    if (!permissionsGranted && !inOnboarding) {
+    // Wait until AsyncStorage has loaded before deciding where to go
+    if (isLoading) return;
+    if (!permissionsGranted) {
       router.replace("/onboarding");
-    } else if (permissionsGranted && inOnboarding) {
+    } else {
       router.replace("/(tabs)");
     }
-  }, [permissionsGranted, segments]);
+  }, [isLoading, permissionsGranted]);
 
-  return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-    </Stack>
-  );
+  return <Slot />;
 }
 
 export default function RootLayout() {

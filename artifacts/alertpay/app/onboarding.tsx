@@ -1,8 +1,9 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Animated,
   Dimensions,
   Platform,
@@ -14,168 +15,347 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "@/context/AppContext";
+import {
+  checkNotificationPermission,
+  checkSmsPermissions,
+  openBatteryOptimizationSettings,
+  requestNotificationPermission,
+  requestPhoneStatePermission,
+  requestSmsPermissions,
+  showGoToSettingsAlert,
+  type PermissionStatus,
+} from "@/services/permissions";
 import { useColors } from "@/hooks/useColors";
 
 const { width } = Dimensions.get("window");
 
-const STEPS = [
+type StepId = "welcome" | "notifications" | "sms" | "phone_state" | "battery";
+
+interface Step {
+  id: StepId;
+  icon: string;
+  iconLib: "MaterialCommunityIcons" | "Ionicons";
+  iconColor: string;
+  title: string;
+  description: string;
+  permissionLabel?: string;
+  isAction?: boolean;
+  skippable?: boolean;
+  androidOnly?: boolean;
+}
+
+const STEPS: Step[] = [
   {
+    id: "welcome",
     icon: "shield-check",
     iconLib: "MaterialCommunityIcons",
-    title: "Your Privacy Matters",
+    iconColor: "#2563EB",
+    title: "Welcome to AlertPay",
     description:
-      "AlertPay processes all SMS messages locally on your device. We never store, transmit, or share your message data externally.",
-    color: "#10B981",
+      "AlertPay reads your incoming SMS messages aloud in real time. Everything stays on your device — nothing is shared externally.",
+    isAction: false,
   },
   {
-    icon: "message-text",
-    iconLib: "MaterialCommunityIcons",
-    title: "SMS Access",
-    description:
-      "We need permission to read and receive incoming SMS messages so we can detect and announce them in real time.",
-    color: "#3B82F6",
-  },
-  {
+    id: "notifications",
     icon: "notifications",
     iconLib: "Ionicons",
+    iconColor: "#8B5CF6",
     title: "Notifications",
     description:
-      "AlertPay shows clean, actionable notifications for each message — with quick replay and dismiss actions.",
-    color: "#8B5CF6",
+      "Required to show you message alerts and keep the monitoring service running in the background with a persistent status notification.",
+    permissionLabel: "Allow Notifications",
   },
   {
-    icon: "volume-high",
+    id: "sms",
+    icon: "message-text",
     iconLib: "MaterialCommunityIcons",
-    title: "Text-to-Speech",
+    iconColor: "#3B82F6",
+    title: "SMS Access",
     description:
-      "Messages are automatically read aloud as they arrive. Hear the sender name and message content hands-free.",
-    color: "#F59E0B",
+      "Required to detect and read incoming SMS messages in real time. AlertPay never stores messages externally.",
+    permissionLabel: "Allow SMS Access",
+    androidOnly: true,
+  },
+  {
+    id: "phone_state",
+    icon: "phone-check",
+    iconLib: "MaterialCommunityIcons",
+    iconColor: "#10B981",
+    title: "Phone State",
+    description:
+      "Helps AlertPay detect calls alongside SMS, and improves message accuracy for bank and financial messages.",
+    permissionLabel: "Allow Phone State",
+    androidOnly: true,
+    skippable: true,
+  },
+  {
+    id: "battery",
+    icon: "battery-charging",
+    iconLib: "MaterialCommunityIcons",
+    iconColor: "#F59E0B",
+    title: "Battery Optimization",
+    description:
+      "Disable battery optimization for AlertPay so the monitoring service stays active 24/7 and never gets killed in the background.",
+    permissionLabel: "Open Battery Settings",
+    isAction: true,
+    androidOnly: true,
+    skippable: true,
   },
 ];
+
+function getVisibleSteps(): Step[] {
+  return STEPS.filter(
+    (s) => !s.androidOnly || Platform.OS === "android" || Platform.OS === "web",
+  );
+}
+
+type PermMap = Partial<Record<StepId, PermissionStatus>>;
 
 export default function OnboardingScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { setPermissionsGranted } = useApp();
-  const [step, setStep] = useState(0);
-  const scrollRef = useRef<ScrollView>(null);
+  const steps = getVisibleSteps();
+
+  const [stepIndex, setStepIndex] = useState(0);
+  const [permStatuses, setPermStatuses] = useState<PermMap>({});
+  const [loading, setLoading] = useState(false);
+  const slideAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
-  const isLast = step === STEPS.length - 1;
+  const current = steps[stepIndex];
+  const isLast = stepIndex === steps.length - 1;
+  const pStatus = current ? permStatuses[current.id] : undefined;
+  const alreadyGranted = pStatus === "granted";
 
-  function goNext() {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (isLast) {
-      handleGrant();
-      return;
-    }
-    Animated.sequence([
-      Animated.timing(fadeAnim, { toValue: 0, duration: 180, useNativeDriver: true }),
-      Animated.timing(fadeAnim, { toValue: 1, duration: 180, useNativeDriver: true }),
-    ]).start();
-    setStep((s) => s + 1);
-    scrollRef.current?.scrollTo({ x: (step + 1) * width, animated: true });
+  useEffect(() => {
+    checkExistingPermissions();
+  }, []);
+
+  async function checkExistingPermissions() {
+    const notif = await checkNotificationPermission();
+    const sms = await checkSmsPermissions();
+    setPermStatuses((p) => ({
+      ...p,
+      notifications: notif.status,
+      sms: sms.status,
+    }));
   }
 
-  async function handleGrant() {
+  function animateTransition(dir: 1 | -1, cb: () => void) {
+    Animated.parallel([
+      Animated.timing(fadeAnim, { toValue: 0, duration: 150, useNativeDriver: true }),
+      Animated.timing(slideAnim, {
+        toValue: dir * -40,
+        duration: 150,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      cb();
+      slideAnim.setValue(dir * 40);
+      Animated.parallel([
+        Animated.timing(fadeAnim, { toValue: 1, duration: 180, useNativeDriver: true }),
+        Animated.timing(slideAnim, { toValue: 0, duration: 180, useNativeDriver: true }),
+      ]).start();
+    });
+  }
+
+  async function handlePrimaryAction() {
+    if (!current) return;
+
+    if (current.id === "welcome" || alreadyGranted) {
+      advance();
+      return;
+    }
+
+    if (current.id === "battery") {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      await openBatteryOptimizationSettings();
+      advance();
+      return;
+    }
+
+    setLoading(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+    let result = { status: "undetermined" as PermissionStatus, canAskAgain: true };
+
+    try {
+      if (current.id === "notifications") {
+        result = await requestNotificationPermission();
+      } else if (current.id === "sms") {
+        result = await requestSmsPermissions();
+      } else if (current.id === "phone_state") {
+        result = await requestPhoneStatePermission();
+      }
+    } catch {}
+
+    setPermStatuses((p) => ({ ...p, [current.id]: result.status }));
+    setLoading(false);
+
+    if (result.status === "granted") {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setTimeout(advance, 400);
+    } else if (!result.canAskAgain) {
+      showGoToSettingsAlert(current.title);
+    }
+  }
+
+  function advance() {
+    if (isLast) {
+      finish();
+      return;
+    }
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    animateTransition(1, () => setStepIndex((i) => i + 1));
+  }
+
+  async function finish() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     await setPermissionsGranted(true);
     router.replace("/(tabs)");
   }
 
-  const current = STEPS[step];
+  function skip() {
+    if (isLast) {
+      finish();
+    } else {
+      animateTransition(1, () => setStepIndex((i) => i + 1));
+    }
+  }
+
+  if (!current) return null;
+
+  const primaryLabel = (() => {
+    if (current.id === "welcome") return "Get Started";
+    if (alreadyGranted) return "Granted — Continue";
+    if (current.id === "battery") return "Open Settings";
+    return current.permissionLabel ?? "Continue";
+  })();
+
+  const topInset = Platform.OS === "web" ? 67 : insets.top;
+  const bottomInset = Platform.OS === "web" ? 34 : insets.bottom;
 
   return (
     <View
       style={[
         styles.root,
-        {
-          backgroundColor: colors.background,
-          paddingTop: Platform.OS === "web" ? 67 : insets.top,
-          paddingBottom: Platform.OS === "web" ? 34 : insets.bottom,
-        },
+        { backgroundColor: colors.background, paddingTop: topInset, paddingBottom: bottomInset },
       ]}
     >
+      {/* Header */}
       <View style={styles.logoRow}>
         <View style={[styles.logoBg, { backgroundColor: colors.primary }]}>
-          <MaterialCommunityIcons name="shield-check" size={26} color="#fff" />
+          <MaterialCommunityIcons name="shield-check" size={22} color="#fff" />
         </View>
         <Text style={[styles.logoText, { color: colors.foreground }]}>AlertPay</Text>
       </View>
 
-      <ScrollView
-        ref={scrollRef}
-        horizontal
-        pagingEnabled
-        scrollEnabled={false}
-        showsHorizontalScrollIndicator={false}
-        style={styles.scroll}
-      >
-        {STEPS.map((s, i) => (
-          <Animated.View
-            key={i}
-            style={[
-              styles.slide,
-              { width, opacity: i === step ? fadeAnim : 0 },
-            ]}
-          >
-            <View style={[styles.iconCircle, { backgroundColor: s.color + "18" }]}>
-              {s.iconLib === "MaterialCommunityIcons" ? (
-                <MaterialCommunityIcons name={s.icon as any} size={56} color={s.color} />
-              ) : (
-                <Ionicons name={s.icon as any} size={56} color={s.color} />
-              )}
-            </View>
-            <Text style={[styles.stepTitle, { color: colors.foreground }]}>{s.title}</Text>
-            <Text style={[styles.stepDesc, { color: colors.mutedForeground }]}>
-              {s.description}
-            </Text>
-          </Animated.View>
-        ))}
-      </ScrollView>
-
-      <View style={styles.dotsRow}>
-        {STEPS.map((_, i) => (
-          <View
-            key={i}
-            style={[
-              styles.dot,
-              {
-                backgroundColor: i === step ? colors.primary : colors.border,
-                width: i === step ? 22 : 8,
-              },
-            ]}
-          />
-        ))}
+      {/* Progress bar */}
+      <View style={[styles.progressBar, { backgroundColor: colors.border }]}>
+        <Animated.View
+          style={[
+            styles.progressFill,
+            {
+              backgroundColor: colors.primary,
+              width: `${((stepIndex + 1) / steps.length) * 100}%`,
+            },
+          ]}
+        />
       </View>
 
-      <View style={styles.bottom}>
+      <Text style={[styles.stepCounter, { color: colors.mutedForeground }]}>
+        Step {stepIndex + 1} of {steps.length}
+      </Text>
+
+      {/* Step content */}
+      <Animated.View
+        style={[
+          styles.slideContent,
+          { opacity: fadeAnim, transform: [{ translateX: slideAnim }] },
+        ]}
+      >
+        <View style={[styles.iconCircle, { backgroundColor: current.iconColor + "18" }]}>
+          {current.iconLib === "MaterialCommunityIcons" ? (
+            <MaterialCommunityIcons
+              name={current.icon as any}
+              size={56}
+              color={current.iconColor}
+            />
+          ) : (
+            <Ionicons name={current.icon as any} size={56} color={current.iconColor} />
+          )}
+
+          {alreadyGranted && (
+            <View style={[styles.grantedBadge, { backgroundColor: colors.success }]}>
+              <Ionicons name="checkmark" size={13} color="#fff" />
+            </View>
+          )}
+        </View>
+
+        <Text style={[styles.stepTitle, { color: colors.foreground }]}>
+          {current.title}
+        </Text>
+        <Text style={[styles.stepDesc, { color: colors.mutedForeground }]}>
+          {current.description}
+        </Text>
+
+        {pStatus === "denied" && !alreadyGranted && (
+          <View style={[styles.deniedBox, { backgroundColor: colors.destructive + "15", borderColor: colors.destructive + "30" }]}>
+            <Ionicons name="warning" size={16} color={colors.destructive} />
+            <Text style={[styles.deniedText, { color: colors.destructive }]}>
+              Permission denied. Tap below to open Settings.
+            </Text>
+          </View>
+        )}
+      </Animated.View>
+
+      {/* Bottom actions */}
+      <View style={[styles.bottom, { paddingBottom: bottomInset > 0 ? 0 : 16 }]}>
         <TouchableOpacity
-          onPress={goNext}
+          onPress={handlePrimaryAction}
           activeOpacity={0.85}
+          disabled={loading}
           style={[
             styles.primaryBtn,
-            { backgroundColor: colors.primary, borderRadius: colors.radius },
+            {
+              backgroundColor: alreadyGranted ? colors.success : colors.primary,
+              borderRadius: colors.radius,
+              opacity: loading ? 0.75 : 1,
+            },
           ]}
         >
-          <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>
-            {isLast ? "Get Started" : "Continue"}
-          </Text>
-          <Ionicons
-            name={isLast ? "checkmark-circle" : "arrow-forward"}
-            size={20}
-            color={colors.primaryForeground}
-          />
+          {loading ? (
+            <ActivityIndicator color="#fff" size="small" />
+          ) : (
+            <>
+              {alreadyGranted && (
+                <Ionicons name="checkmark-circle" size={20} color="#fff" />
+              )}
+              <Text style={styles.primaryBtnText}>{primaryLabel}</Text>
+              {!alreadyGranted && !loading && (
+                <Ionicons
+                  name={isLast ? "checkmark-circle" : "arrow-forward"}
+                  size={20}
+                  color="#fff"
+                />
+              )}
+            </>
+          )}
         </TouchableOpacity>
 
-        {!isLast && (
-          <TouchableOpacity
-            onPress={handleGrant}
-            activeOpacity={0.7}
-            style={styles.skipBtn}
-          >
+        {(current.skippable || isLast) && (
+          <TouchableOpacity onPress={skip} style={styles.skipBtn} activeOpacity={0.7}>
             <Text style={[styles.skipText, { color: colors.mutedForeground }]}>
-              Skip setup
+              {isLast ? "Finish setup" : "Skip for now"}
+            </Text>
+          </TouchableOpacity>
+        )}
+
+        {stepIndex === 0 && (
+          <TouchableOpacity onPress={finish} style={styles.skipBtn} activeOpacity={0.7}>
+            <Text style={[styles.skipText, { color: colors.mutedForeground }]}>
+              Skip all
             </Text>
           </TouchableOpacity>
         )}
@@ -193,31 +373,43 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingTop: 16,
-    paddingBottom: 8,
+    paddingTop: 12,
+    paddingBottom: 20,
   },
   logoBg: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
   logoText: {
-    fontSize: 22,
+    fontSize: 20,
     fontFamily: "Inter_700Bold",
     letterSpacing: -0.5,
   },
-  scroll: {
-    flex: 1,
-    width,
+  progressBar: {
+    width: width - 48,
+    height: 4,
+    borderRadius: 2,
+    overflow: "hidden",
+    marginBottom: 8,
   },
-  slide: {
+  progressFill: {
+    height: 4,
+    borderRadius: 2,
+  },
+  stepCounter: {
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
+    marginBottom: 32,
+    letterSpacing: 0.3,
+  },
+  slideContent: {
     flex: 1,
     alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 36,
-    paddingBottom: 40,
+    paddingHorizontal: 32,
+    width,
   },
   iconCircle: {
     width: 120,
@@ -225,36 +417,53 @@ const styles = StyleSheet.create({
     borderRadius: 60,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 36,
+    marginBottom: 32,
+  },
+  grantedBadge: {
+    position: "absolute",
+    bottom: 4,
+    right: 4,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "#fff",
   },
   stepTitle: {
     fontSize: 26,
     fontFamily: "Inter_700Bold",
     textAlign: "center",
-    marginBottom: 16,
+    marginBottom: 14,
     letterSpacing: -0.5,
   },
   stepDesc: {
-    fontSize: 16,
+    fontSize: 15,
     fontFamily: "Inter_400Regular",
     textAlign: "center",
-    lineHeight: 24,
+    lineHeight: 23,
   },
-  dotsRow: {
+  deniedBox: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    marginBottom: 24,
+    gap: 8,
+    marginTop: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
   },
-  dot: {
-    height: 8,
-    borderRadius: 4,
+  deniedText: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    flex: 1,
   },
   bottom: {
     width: "100%",
     paddingHorizontal: 24,
+    gap: 10,
     paddingBottom: 16,
-    gap: 12,
   },
   primaryBtn: {
     flexDirection: "row",
@@ -264,15 +473,16 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
   primaryBtnText: {
-    fontSize: 17,
+    fontSize: 16,
     fontFamily: "Inter_700Bold",
+    color: "#fff",
   },
   skipBtn: {
     alignItems: "center",
     paddingVertical: 8,
   },
   skipText: {
-    fontSize: 15,
+    fontSize: 14,
     fontFamily: "Inter_400Regular",
   },
 });
