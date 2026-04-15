@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/"
+title = "AlertPay"
+version = "1.0.0"
+id = "artifacts/alertpay"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+name = "expo"
+paths = [ "/" ]
+localPort = 22101
+
+[services.development]
+run = "pnpm --filter @workspace/alertpay run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/alertpay", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/alertpay", "run", "serve" ]
+
+[services.env]
+PORT = "22101"
+BASE_PATH = "/"

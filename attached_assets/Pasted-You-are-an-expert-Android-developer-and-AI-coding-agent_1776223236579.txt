@@ -1,0 +1,138 @@
+You are an expert Android developer and AI coding agent. Build a complete, production-ready Android application named **"AlertPay"** and generate a signed **.apk file**.
+
+## 📱 App Concept
+AlertPay is a background utility app that continuously monitors incoming SMS messages and reads them aloud using Text-to-Speech (TTS), while also showing clean, professional notifications.
+
+---
+
+## 🎯 Core Requirements
+
+### 1. First Launch Experience (Permissions Screen)
+- On first app open, show a modern onboarding screen explaining why permissions are needed.
+- Request the following permissions clearly and professionally:
+  - READ_SMS
+  - RECEIVE_SMS
+  - READ_PHONE_STATE (if needed)
+  - POST_NOTIFICATIONS
+  - FOREGROUND_SERVICE
+- Handle permission denial gracefully with retry prompts.
+
+---
+
+### 2. Background Foreground Service (24x7 Running)
+- Implement a **foreground service** that:
+  - Starts after permissions are granted.
+  - Runs continuously in the background.
+  - Displays a persistent notification:  
+    **"AlertPay is active and monitoring messages"**
+- Ensure:
+  - App restarts service after reboot (BOOT_COMPLETED receiver).
+  - Battery optimization is handled (prompt user to disable restrictions).
+
+---
+
+### 3. SMS Detection System
+- Use a **BroadcastReceiver** to detect incoming SMS in real-time.
+- Extract:
+  - Sender name/number
+  - Full message content
+- Filter system/OTP messages optionally (configurable later).
+
+---
+
+### 4. Text-to-Speech (TTS)
+- Automatically read incoming SMS aloud.
+- Features:
+  - Natural voice
+  - Adjustable speech rate
+  - Language detection (default English)
+- Example spoken output:
+  > "New message from HDFC Bank: Your OTP is 123456"
+
+---
+
+### 5. Smart Notification System
+- Show a **clean, professional notification** for each SMS:
+  - Title: Sender Name
+  - Content: Message preview
+  - Icon: Minimal, modern
+- Add actions:
+  - 🔊 Replay message
+  - ❌ Dismiss
+- Use notification channels (Android 8+ compliance).
+
+---
+
+### 6. UI/UX Design (Modern & Professional)
+- Use **Material Design 3**
+- Screens:
+  - Splash screen (logo-based)
+  - Permission onboarding
+  - Home dashboard:
+    - Toggle: Enable/Disable reading
+    - Status indicator: Active / Paused
+    - Recent messages list (optional)
+- Clean, minimal, premium feel (dark + light mode support)
+
+---
+
+### 7. Settings Screen
+Include:
+- Toggle TTS on/off
+- Speech rate slider
+- Voice selection (if available)
+- Ignore unknown senders toggle
+- Test TTS button
+
+---
+
+### 8. Architecture & Tech Stack
+- Language: **Kotlin**
+- Architecture: **MVVM**
+- Use:
+  - LiveData / StateFlow
+  - ViewModel
+  - Service + BroadcastReceiver
+- Follow best practices and clean code structure.
+
+---
+
+### 9. Security & Privacy
+- Do NOT store SMS externally.
+- Process everything locally.
+- Show a privacy disclaimer inside the app.
+
+---
+
+### 10. APK Build
+- Generate a **debug and release APK**
+- Ensure:
+  - No crashes
+  - Works on Android 8+
+- Provide build steps and final APK output.
+
+---
+
+## 📦 Expected Output
+- Full Android project structure
+- All Kotlin files
+- XML layouts
+- Manifest with permissions
+- Working foreground service
+- SMS receiver implementation
+- TTS integration
+- Polished UI
+- Final compiled APK
+
+---
+
+## ⚡ Extra Enhancements (if possible)
+- Auto-detect OTP messages and read differently
+- Vibration pattern on important messages
+- Volume boost during TTS playback
+- App icon + branding (AlertPay)
+
+---
+
+## 🚀 Goal
+Deliver a **fully functional, installable Android APK** that runs reliably in the background, detects SMS instantly, and reads them aloud with a polished, professional user experience.

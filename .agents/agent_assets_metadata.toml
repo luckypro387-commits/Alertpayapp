@@ -1,0 +1,8 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "trD5EBdeuBHZQ5YxKORiy"
+uri = "file://artifacts/alertpay/assets/images/icon.png"
+type = "image"
+title = "alertpay app icon"
