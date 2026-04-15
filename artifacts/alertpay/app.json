@@ -31,7 +31,8 @@
         "VIBRATE",
         "USE_EXACT_ALARM",
         "SCHEDULE_EXACT_ALARM"
-      ]
+      ],
+      "package": "com.luckypro.alertpay"
     },
     "web": {
       "favicon": "./assets/images/icon.png"
@@ -58,6 +59,11 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "77326900-a0d3-41ff-9955-8501ff5036e2"
+      }
     }
   }
 }
