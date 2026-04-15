@@ -109,6 +109,26 @@ export async function requestPhoneStatePermission(): Promise<PermissionResult> {
   }
 }
 
+// ── Notification Listener Access ──────────────────────────────────────────
+// Opens Settings → Notification Access so user can allow AlertPay
+export async function openNotificationAccessSettings(): Promise<void> {
+  if (Platform.OS !== "android") return;
+  try {
+    await Linking.sendIntent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS");
+  } catch {
+    // Fallback to generic settings if the intent isn't supported
+    try {
+      await Linking.openSettings();
+    } catch {}
+  }
+}
+
+export async function checkNotificationListenerEnabled(): Promise<boolean> {
+  // On Android, we can't check this from JS without a native module.
+  // We return false by default so the user is always prompted to check.
+  return false;
+}
+
 // ── Battery Optimization ──────────────────────────────────────────────────
 export async function openBatteryOptimizationSettings(): Promise<void> {
   if (Platform.OS !== "android") return;

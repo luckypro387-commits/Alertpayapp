@@ -20,6 +20,7 @@
       }
     },
     "android": {
+      "package": "com.luckypro.alertpay",
       "permissions": [
         "RECEIVE_SMS",
         "READ_SMS",
@@ -30,9 +31,9 @@
         "POST_NOTIFICATIONS",
         "VIBRATE",
         "USE_EXACT_ALARM",
-        "SCHEDULE_EXACT_ALARM"
-      ],
-      "package": "com.luckypro.alertpay"
+        "SCHEDULE_EXACT_ALARM",
+        "BIND_NOTIFICATION_LISTENER_SERVICE"
+      ]
     },
     "web": {
       "favicon": "./assets/images/icon.png"
@@ -54,7 +55,8 @@
           "defaultChannel": "alertpay_sms",
           "sounds": []
         }
-      ]
+      ],
+      "./plugins/withNativeServices"
     ],
     "experiments": {
       "typedRoutes": true,

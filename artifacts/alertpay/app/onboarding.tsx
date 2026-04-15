@@ -19,6 +19,7 @@ import {
   checkNotificationPermission,
   checkSmsPermissions,
   openBatteryOptimizationSettings,
+  openNotificationAccessSettings,
   requestNotificationPermission,
   requestPhoneStatePermission,
   requestSmsPermissions,
@@ -29,7 +30,7 @@ import { useColors } from "@/hooks/useColors";
 
 const { width } = Dimensions.get("window");
 
-type StepId = "welcome" | "notifications" | "sms" | "phone_state" | "battery";
+type StepId = "welcome" | "notifications" | "notification_access" | "sms" | "phone_state" | "battery";
 
 interface Step {
   id: StepId;
@@ -64,6 +65,19 @@ const STEPS: Step[] = [
     description:
       "Required to show you message alerts and keep the monitoring service running in the background with a persistent status notification.",
     permissionLabel: "Allow Notifications",
+  },
+  {
+    id: "notification_access",
+    icon: "bell-ring",
+    iconLib: "MaterialCommunityIcons",
+    iconColor: "#EC4899",
+    title: "Notification Access",
+    description:
+      "Grants AlertPay access to read notifications from other apps — so it can detect and announce bank/payment alerts even when they arrive as notifications instead of SMS.",
+    permissionLabel: "Open Notification Access",
+    isAction: true,
+    androidOnly: true,
+    skippable: true,
   },
   {
     id: "sms",
@@ -165,6 +179,15 @@ export default function OnboardingScreen() {
 
     if (current.id === "welcome" || alreadyGranted) {
       advance();
+      return;
+    }
+
+    if (current.id === "notification_access") {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      await openNotificationAccessSettings();
+      // After opening settings, mark as granted so the user can continue
+      setPermStatuses((p) => ({ ...p, notification_access: "granted" }));
+      setTimeout(advance, 800);
       return;
     }
 
