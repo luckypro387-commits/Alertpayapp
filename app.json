@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "c4a0c695-8b33-47dd-9032-7e254bf771b0"
+      }
+    },
+    "android": {
+      "package": "com.luckypro.workspace"
+    }
+  }
+}
