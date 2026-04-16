@@ -5,12 +5,22 @@
   "build": {
     "preview": {
       "android": {
-        "buildType": "apk"
+        "buildType": "apk",
+        "image": "latest"
+      },
+      "env": {
+        "COREPACK_ENABLE_STRICT": "0",
+        "COREPACK_ENABLE_AUTO_PIN": "0"
       }
     },
     "production": {
       "android": {
-        "buildType": "apk"
+        "buildType": "apk",
+        "image": "latest"
+      },
+      "env": {
+        "COREPACK_ENABLE_STRICT": "0",
+        "COREPACK_ENABLE_AUTO_PIN": "0"
       }
     }
   }
