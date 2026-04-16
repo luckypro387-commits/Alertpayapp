@@ -7,24 +7,22 @@
       "android": {
         "buildType": "apk",
         "image": "latest",
-        "node": "22.11.0"
+        "node": "20.18.0"
       },
       "env": {
         "COREPACK_ENABLE_STRICT": "0",
-        "COREPACK_ENABLE_AUTO_PIN": "0",
-        "COREPACK_NPM_REGISTRY": "https://registry.npmjs.org"
+        "COREPACK_ENABLE_AUTO_PIN": "0"
       }
     },
     "production": {
       "android": {
         "buildType": "apk",
         "image": "latest",
-        "node": "22.11.0"
+        "node": "20.18.0"
       },
       "env": {
         "COREPACK_ENABLE_STRICT": "0",
-        "COREPACK_ENABLE_AUTO_PIN": "0",
-        "COREPACK_NPM_REGISTRY": "https://registry.npmjs.org"
+        "COREPACK_ENABLE_AUTO_PIN": "0"
       }
     }
   }
