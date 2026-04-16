@@ -30,6 +30,9 @@ export interface SmsMessage {
 export interface AppSettings {
   ttsEnabled: boolean;
   speechRate: number;
+  speechPitch: number;
+  speechLanguage: string;
+  otpReadDigitByDigit: boolean;
   ignoreUnknownSenders: boolean;
   monitoringActive: boolean;
   otpDetection: boolean;
@@ -57,6 +60,9 @@ interface AppContextType {
 const defaultSettings: AppSettings = {
   ttsEnabled: true,
   speechRate: 1.0,
+  speechPitch: 1.0,
+  speechLanguage: "en-IN",
+  otpReadDigitByDigit: true,
   ignoreUnknownSenders: false,
   monitoringActive: true,
   otpDetection: true,
@@ -72,7 +78,30 @@ const STORAGE_KEYS = {
 
 function detectOtp(body: string): boolean {
   return /\b\d{4,8}\b/.test(body) ||
-    /otp|one.?time|verification|code is|pin:/i.test(body);
+    /otp|one.?time|verification|code is|pin:|passcode/i.test(body);
+}
+
+function extractOtpCode(body: string): string | null {
+  const m = body.match(/\b(\d{4,8})\b/);
+  return m ? m[1] : null;
+}
+
+function digitByDigit(code: string): string {
+  return code.split("").join(", ");
+}
+
+function formatForSpeech(text: string): string {
+  return text
+    .replace(/₹\s*/g, "rupees ")
+    .replace(/Rs\.?\s*/gi, "rupees ")
+    .replace(/INR\s*/gi, "rupees ")
+    .replace(/\$/g, "dollars ")
+    .replace(/&/g, " and ")
+    .replace(/%/g, " percent ")
+    .replace(/\bUPI\b/g, "U P I")
+    .replace(/\bATM\b/g, "A T M")
+    .replace(/\bOTP\b/gi, "O T P")
+    .replace(/\bPIN\b/gi, "P I N");
 }
 
 function serializeMessages(msgs: SmsMessage[]) {
@@ -201,15 +230,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     speakingRef.current = true;
     setIsSpeaking(true);
     const msg = speakQueueRef.current.shift()!;
-    const text = msg.isOtp
-      ? `Alert Pay. OTP from ${msg.sender}. ${msg.body}`
-      : `New message from ${msg.sender}. ${msg.body}`;
+    const s = settingsRef.current;
+
+    let text: string;
+    if (msg.isOtp && s.otpDetection) {
+      const otpCode = extractOtpCode(msg.body);
+      if (otpCode && s.otpReadDigitByDigit) {
+        text = `OTP from ${msg.sender}. Your code is, ${digitByDigit(otpCode)}.`;
+      } else {
+        text = `OTP from ${msg.sender}. ${formatForSpeech(msg.body)}`;
+      }
+    } else {
+      text = `Message from ${msg.sender}. ${formatForSpeech(msg.body)}`;
+    }
+
     try {
       const Speech = await import("expo-speech");
       await new Promise<void>((resolve) => {
         Speech.speak(text, {
-          language: "en-US",
-          rate: settingsRef.current.speechRate,
+          language: s.speechLanguage,
+          rate: s.speechRate,
+          pitch: s.speechPitch,
           onDone: resolve,
           onError: () => resolve(),
         });

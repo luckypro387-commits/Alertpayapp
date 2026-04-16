@@ -1,26 +1,30 @@
 {
   "cli": {
-    "version": ">= 16.0.0"
+    "version": ">= 16.10.0"
   },
   "build": {
     "preview": {
       "android": {
         "buildType": "apk",
-        "image": "latest"
+        "image": "latest",
+        "node": "22.11.0"
       },
       "env": {
         "COREPACK_ENABLE_STRICT": "0",
-        "COREPACK_ENABLE_AUTO_PIN": "0"
+        "COREPACK_ENABLE_AUTO_PIN": "0",
+        "COREPACK_NPM_REGISTRY": "https://registry.npmjs.org"
       }
     },
     "production": {
       "android": {
         "buildType": "apk",
-        "image": "latest"
+        "image": "latest",
+        "node": "22.11.0"
       },
       "env": {
         "COREPACK_ENABLE_STRICT": "0",
-        "COREPACK_ENABLE_AUTO_PIN": "0"
+        "COREPACK_ENABLE_AUTO_PIN": "0",
+        "COREPACK_NPM_REGISTRY": "https://registry.npmjs.org"
       }
     }
   }

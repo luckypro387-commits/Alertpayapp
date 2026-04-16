@@ -104,6 +104,22 @@ export default function SettingsScreen() {
       ? "Fast"
       : "Very Fast";
 
+  const pitchLabel =
+    settings.speechPitch < 0.8
+      ? "Low"
+      : settings.speechPitch < 1.2
+      ? "Normal"
+      : "High";
+
+  const LANGUAGES = [
+    { code: "en-IN", label: "English (India)" },
+    { code: "en-US", label: "English (US)" },
+    { code: "hi-IN", label: "Hindi (India)" },
+    { code: "ta-IN", label: "Tamil (India)" },
+    { code: "te-IN", label: "Telugu (India)" },
+    { code: "bn-IN", label: "Bengali (India)" },
+  ];
+
   return (
     <ScrollView
       style={[styles.root, { backgroundColor: colors.background }]}
@@ -135,6 +151,52 @@ export default function SettingsScreen() {
           }
         />
 
+        {/* Language Selector */}
+        <View style={[styles.row, { borderBottomColor: colors.border }]}>
+          <View style={[styles.rowIcon, { backgroundColor: colors.muted }]}>
+            <MaterialCommunityIcons name="translate" size={20} color={colors.primary} />
+          </View>
+          <View style={styles.rowContent}>
+            <Text style={[styles.rowTitle, { color: colors.foreground }]}>Voice Language</Text>
+            <Text style={[styles.rowSubtitle, { color: colors.mutedForeground }]}>
+              {LANGUAGES.find((l) => l.code === settings.speechLanguage)?.label ?? settings.speechLanguage}
+            </Text>
+            <View style={styles.langGrid}>
+              {LANGUAGES.map((lang) => {
+                const active = settings.speechLanguage === lang.code;
+                return (
+                  <TouchableOpacity
+                    key={lang.code}
+                    style={[
+                      styles.langChip,
+                      {
+                        backgroundColor: active ? colors.primary : colors.muted,
+                        borderColor: active ? colors.primary : colors.border,
+                      },
+                    ]}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      updateSettings({ speechLanguage: lang.code });
+                    }}
+                    activeOpacity={0.7}
+                    disabled={!settings.ttsEnabled}
+                  >
+                    <Text
+                      style={[
+                        styles.langChipText,
+                        { color: active ? "#fff" : colors.mutedForeground },
+                      ]}
+                    >
+                      {lang.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+
+        {/* Speech Rate */}
         <View style={[styles.row, { borderBottomColor: colors.border }]}>
           <View style={[styles.rowIcon, { backgroundColor: colors.muted }]}>
             <MaterialCommunityIcons name="speedometer" size={20} color={colors.primary} />
@@ -159,10 +221,35 @@ export default function SettingsScreen() {
           </View>
         </View>
 
+        {/* Speech Pitch */}
+        <View style={[styles.row, { borderBottomColor: colors.border }]}>
+          <View style={[styles.rowIcon, { backgroundColor: colors.muted }]}>
+            <MaterialCommunityIcons name="music-note" size={20} color={colors.primary} />
+          </View>
+          <View style={styles.rowContent}>
+            <Text style={[styles.rowTitle, { color: colors.foreground }]}>Voice Pitch</Text>
+            <Text style={[styles.rowSubtitle, { color: colors.mutedForeground }]}>
+              {pitchLabel} ({settings.speechPitch.toFixed(1)})
+            </Text>
+            <Slider
+              style={styles.slider}
+              minimumValue={0.5}
+              maximumValue={2.0}
+              value={settings.speechPitch}
+              step={0.1}
+              minimumTrackTintColor={colors.primary}
+              maximumTrackTintColor={colors.border}
+              thumbTintColor={colors.primary}
+              onValueChange={(v) => updateSettings({ speechPitch: v })}
+              disabled={!settings.ttsEnabled}
+            />
+          </View>
+        </View>
+
         <SettingsRow
           icon={<Ionicons name="play-circle" size={20} color={colors.accent} />}
           title="Test TTS"
-          subtitle="Preview current voice settings"
+          subtitle="Preview with current voice settings"
           onPress={handleTestTts}
           right={
             <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
@@ -181,6 +268,22 @@ export default function SettingsScreen() {
               onValueChange={(v) => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 updateSettings({ otpDetection: v });
+              }}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor="#fff"
+            />
+          }
+        />
+        <SettingsRow
+          icon={<MaterialCommunityIcons name="numeric" size={20} color={colors.primary} />}
+          title="Read OTP Digit-by-Digit"
+          subtitle='E.g. "Your code is 8, 4, 7, 2, 9, 1"'
+          right={
+            <Switch
+              value={settings.otpReadDigitByDigit}
+              onValueChange={(v) => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                updateSettings({ otpReadDigitByDigit: v });
               }}
               trackColor={{ false: colors.border, true: colors.primary }}
               thumbColor="#fff"
@@ -315,6 +418,22 @@ const styles = StyleSheet.create({
     marginTop: 6,
     height: 32,
     marginLeft: -4,
+  },
+  langGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginTop: 8,
+  },
+  langChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  langChipText: {
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
   },
   badge: {
     paddingHorizontal: 8,
